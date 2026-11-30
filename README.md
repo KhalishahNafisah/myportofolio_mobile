@@ -155,3 +155,26 @@ Pemilihan keyboard saja belum cukup karena [TextInputType.url] hanya membantu pe
 
 
 # Assignment 9 & AI disclosure
+
+1. Penggunaan @JsonSerializable dan @JsonKey
+   @JsonSerializable(fieldRename: FieldRename.snake) menghasilkan fungsi konversi JSON yang memetakan nama field Dart, seperti endedAt, menjadi nama yang digunakan DRF, yaitu ended_at. Dengan model Experience, struktur dan tipe data dikelola di satu tempat sehingga widget cukup mengumpulkan input dan menyerahkan pengiriman kepada ApiClient.
+   @JsonKey(includeToJson: false) memungkinkan field seperti id dan startedAt dibaca dari respons server tanpa ikut dikirim saat POST karena nilainya ditentukan Django.
+   Salah satu bug yang dicegah adalah penggunaan key endedAt pada Map buatan widget. Serializer DRF mengharapkan ended_at, sehingga tanggal selesai bisa tidak tersimpan dan pengalaman dianggap masih berlangsung. Code generation membantu menjaga konsistensi penamaan tersebut.
+
+2. Inisialisasi Future dan penggunaan ApiException
+   Pada ExperienceListScreen, Future dibuat di initState() agar permintaan GET dimulai sekali ketika halaman dibuat. Method build() dapat dipanggil berkali-kali. Jika Future dibuat langsung di dalamnya, pembangunan ulang widget dapat mengulang permintaan HTTP, menambah beban server, dan membuat tampilan kembali menunjukkan loading. Future baru dibuat ketika pengguna melakukan Refresh atau Retry. Ini sesuai dengan panduan FutureBuilder Flutter.
+   ApiClient melempar ApiException agar kegagalan HTTP membawa status dan informasi error yang dapat ditangani UI. Contohnya, status 401 menyebabkan sesi dibersihkan dan login diminta kembali, sedangkan 403 menampilkan pesan penolakan izin. Jika kegagalan hanya mengembalikan null, UI sulit membedakannya dari data kosong dan berisiko menampilkan pesan yang keliru.
+
+3. SessionAuthentication dan TokenAuthentication
+   SessionAuthentication menggunakan sesi Django yang umumnya dikenali melalui cookie sessionid dari browser. Pendekatan ini cocok untuk website dan permintaan AJAX dalam konteks sesi yang sama. Operasi tulis melalui autentikasi sesi memerlukan token CSRF.
+   TokenAuthentication menggunakan token yang dikirim secara eksplisit melalui header Authorization: Token <key>. Pendekatan ini cocok untuk aplikasi mobile karena tidak bergantung pada pengelolaan cookie sesi browser. Pengiriman token pada lingkungan produksi menggunakan HTTPS. Perbedaan tersebut dijelaskan dalam dokumentasi autentikasi DRF.
+   Pada aplikasi saya, token diperoleh melalui endpoint login, disimpan dalam AuthState, dan digunakan untuk POST Pengalaman. GET tetap dapat diakses publik. SessionAuthentication tetap diaktifkan agar endpoint DRF juga dapat digunakan melalui sesi website Django dan browsable API. Izin menulis tetap ditentukan oleh permission backend setelah pengguna berhasil diautentikasi.
+
+4. Peran job CI dan berkas *.g.dart
+   Job build menggunakan reusable workflow very_good_workflows untuk memeriksa kualitas kode. Tahapannya mencakup menyiapkan Flutter, memasang dependency, menjalankan setup code generation, memeriksa format, menjalankan analyzer, serta menjalankan test dan mengumpulkan coverage. Tahapan ini sesuai dengan dokumentasi Very Good Workflows.
+   Job build_apk memiliki needs: build, sehingga berjalan setelah pemeriksaan tersebut berhasil. Job ini menyiapkan Java dan Flutter, memasang dependency, menghasilkan ulang model JSON, membangun APK release dengan API_BASE_URL menuju PWS, lalu mengunggahnya sebagai artefak app-release-apk.
+   Berkas *.g.dart diabaikan Git karena merupakan hasil generasi dari model sumber. Mengabaikannya mengurangi perubahan berulang dan konflik merge pada kode yang dapat dibuat ulang. CI tetap mendapatkannya dengan menjalankan dart run build_runner build sebelum analisis dan kompilasi. Model sumber, konfigurasi dependency, dan pubspec.lock tetap disimpan dalam repositori.
+
+AI Disclosure: Saya menggunakan OpenAI Codex untuk membantu memeriksa kondisi awal proyek, mencocokkan model Pengalaman dengan serializer Django.
+
+Strategi prompting yang digunakan adalah meminta pemeriksaan proyek terlebih dahulu, kemudian mengerjakan implementasi secara bertahap dengan checkpoint commit. Commit dan push saya lakukan sendiri pada setiap tahap.
