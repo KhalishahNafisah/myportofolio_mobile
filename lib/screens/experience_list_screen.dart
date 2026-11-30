@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/screens/experience_detail_screen.dart';
+import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +35,19 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
     }
   }
 
+  Future<void> _addExperience() async {
+    final allowed = await ensureLoggedIn(context);
+    if (!mounted || !allowed) return;
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ExperienceFormPage(popOnSuccess: true),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -47,6 +62,11 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
         ],
       ),
       drawer: const LeftDrawer(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addExperience,
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah Pengalaman'),
+      ),
       body: FutureBuilder<List<Experience>>(
         future: _experiencesFuture,
         builder: (context, snapshot) {

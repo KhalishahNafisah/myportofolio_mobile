@@ -7,8 +7,10 @@ import 'package:provider/provider.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 
-Widget buildTestApp({Widget? home}) {
-  final apiClient = ApiClient();
+import 'helpers/experience_backend.dart';
+
+Widget buildTestApp({Widget? home, ExperienceBackend? backend}) {
+  final apiClient = (backend ?? ExperienceBackend()).api;
   addTearDown(apiClient.close);
   return MultiProvider(
     providers: [
@@ -80,7 +82,10 @@ void main() {
   testWidgets('Validasi menolak spasi, judul panjang, dan URL salah', (
     tester,
   ) async {
-    await tester.pumpWidget(buildTestApp(home: const ExperienceFormPage()));
+    final backend = ExperienceBackend();
+    await tester.pumpWidget(
+      buildTestApp(home: const ExperienceFormPage(), backend: backend),
+    );
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '   ');
     await tester.enterText(fields.at(1), '   ');
@@ -103,40 +108,20 @@ void main() {
     expect(find.text('Masukkan URL http/https yang valid.'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
 
-    // URL dan waktu selesai boleh kosong sesuai model.
+    expect(backend.createdBodies, isEmpty);
+
+    // URL dan waktu selesai boleh kosong; data valid dikirim ke backend.
     await tester.enterText(fields.at(2), '');
     await pressSave(tester);
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.textContaining('Judul: Flutter Intern'), findsOneWidget);
-    expect(find.textContaining('Kategori: Full-Time'), findsOneWidget);
-    expect(
-      find.textContaining('Waktu selesai: Masih berlangsung'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Tutup'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Flutter Intern'), findsOneWidget);
-
-    // Ringkasan harus membaca perubahan terbaru.
-    await tester.enterText(fields.at(0), 'Research Assistant');
-    await tester.enterText(fields.at(2), 'https://example.com/foto.jpg');
-    final category = find.byType(DropdownButtonFormField<String>);
-    await tester.ensureVisible(category);
-    await tester.tap(category);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Research').last);
-    await tester.pumpAndSettle();
-    await pressSave(tester);
-    expect(find.textContaining('Judul: Research Assistant'), findsOneWidget);
-    expect(find.textContaining('Kategori: Research'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.textContaining('https://example.com/foto.jpg'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Pengalaman tersimpan'), findsOneWidget);
+    expect(backend.createdBodies.single, {
+      'title': 'Flutter Intern',
+      'description': 'Membantu pengembangan aplikasi.',
+      'category': 'full-time',
+      'thumbnail': '',
+      'ended_at': null,
+    });
+    expect(backend.createTokens, ['Token test-token']);
   });
 
   testWidgets('Pemilih tanggal dan waktu bisa diisi dan dikosongkan', (
@@ -155,13 +140,6 @@ void main() {
     await tester.pumpAndSettle();
     final selectedEnd = tester.widget<TextFormField>(end).controller!.text;
     expect(selectedEnd, isNotEmpty);
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Flutter Intern');
-    await tester.enterText(fields.at(1), 'Mengembangkan aplikasi mobile.');
-    await pressSave(tester);
-    expect(find.textContaining('Waktu selesai: $selectedEnd'), findsOneWidget);
-    await tester.tap(find.text('Tutup'));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(end);
     await tester.tap(find.byTooltip('Hapus waktu'));
     await tester.pumpAndSettle();
